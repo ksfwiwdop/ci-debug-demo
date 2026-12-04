@@ -1,0 +1,45 @@
+name: Debug
+
+on:
+  workflow_dispatch:
+    inputs:
+      debug:
+        description: "Open an SSH debug session after the tests run"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  debug:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run tests
+        run: python -m unittest -v
+
+      - name: Start upterm session
+        id: upterm
+        if: ${{ inputs.debug }}
+        uses: owenthereal/action-upterm@v2
+        with:
+          detached: true
+          wait-timeout-minutes: 15
+
+      - name: Publish connection string
+        if: ${{ inputs.debug }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SSH_CMD: ${{ steps.upterm.outputs.ssh-command }}
+        run: |
+          echo "SSH command: $SSH_CMD"
+          gh issue create \
+            --title "Debug session $(date -u +%FT%TZ)" \
+            --body "Connect with: \`$SSH_CMD\`"
