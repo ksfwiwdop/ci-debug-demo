@@ -1,0 +1,36 @@
+name: Real IP test
+on:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Show addresses
+        run: |
+          echo "IPV4=$(curl -4 -s --max-time 10 https://api.ipify.org || true)" | tee -a "$GITHUB_ENV"
+          echo "IPV6=$(curl -6 -s --max-time 10 https://api64.ipify.org || true)" | tee -a "$GITHUB_ENV"
+          echo "--- ip -4 ---"
+          ip -4 -o addr show || true
+          echo "--- ip -6 ---"
+          ip -6 -o addr show || true
+          echo "--- route ---"
+          ip route || true
+
+      - name: Start listeners
+        run: |
+          nohup python3 -m http.server 2223 --bind 0.0.0.0 >/tmp/http4.log 2>&1 &
+          nohup python3 -m http.server 2224 --bind :: >/tmp/http6.log 2>&1 &
+          sleep 2
+          ss -ltnp | grep -E '2223|2224' || true
+          cat /tmp/http4.log /tmp/http6.log || true
+
+      - name: Print test commands
+        run: |
+          echo "IPv4: curl http://${IPV4}:2223/"
+          echo "IPv6: curl http://[${IPV6}]:2224/"
+          echo "IPv4 ssh target: ssh -p 2222 root@${IPV4}"
+
+      - name: Hold open
+        run: sleep 300
